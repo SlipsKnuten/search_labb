@@ -4,3 +4,5 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+num_cpus = "1.16" 
+tokio = { version = "1", features = ["fs", "rt-multi-thread", "macros", "sync"] }

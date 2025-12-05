@@ -1,39 +1,33 @@
-use std::{sync::{Arc, Mutex}};
+use std::sync::Arc;
+use std::time::Instant;
 
-struct Search {
-    search_term: Arc<Mutex<String>>,
-    result: Arc<Mutex<Vec<String>>>,
-}
+mod async_search;
+mod multi_threaded_search;
+mod single_thread_search;
 
-impl Search {
-    pub fn search(&self, path: &std::path::Path) -> std::io::Result<()>{
-        for entry in std::fs::read_dir(path)? {
-            let entry = entry?;
-            let file_type = entry.file_type()?;
+#[tokio::main]
+async fn main() {
+    let search_term = "";
+    let search_path = r"C:\Users\gurra\Downloads";
 
-            if file_type.is_dir() {
-                self.search(&entry.path())?;
-            }
-            else if file_type.is_file() {
-                let filename = entry.file_name().to_string_lossy().to_string();
-                let term = self.search_term.lock().unwrap();
-                if filename.contains(term.as_str()){
-                    self.result.lock().unwrap().push(filename);
-                }
-            }
-        }
-        Ok(())
-    }
-}
-fn main() {
-    let search = Search {
-        search_term: Arc::new(Mutex::new("main".to_string())),
-        result: Arc::new(Mutex::new(Vec::new())),
-    };
+    // Single-threaded recursive search
+    let single = single_thread_search::SingleThreadSearch::new(search_term);
+    let start = Instant::now();
+    single.search(std::path::Path::new(search_path)).unwrap();
+    let duration = start.elapsed();
+    println!("Single-threaded: Found {} files in {:?}", single.get_result().len(), duration);
 
-    search.search(std::path::Path::new(".")).unwrap();
+    // Multi-threaded search
+    let multi = Arc::new(multi_threaded_search::MultiThreadSearch::new(search_term));
+    let start = Instant::now();
+    multi.clone().search(std::path::Path::new(search_path), 100);
+    let duration = start.elapsed();
+    println!("Multi-threaded: Found {} files in {:?}", multi.get_result().len(), duration);
 
-    for file in search.result.lock().unwrap().iter(){
-        println!("{}", file);
-    }
+    // Async search
+    let async_searcher = Arc::new(async_search::AsyncSearch::new(search_term));
+    let start = Instant::now();
+    async_searcher.clone().search(search_path).await;
+    let duration = start.elapsed();
+    println!("Async: Found {} files in {:?}", async_searcher.get_result().await.len(), duration);
 }
